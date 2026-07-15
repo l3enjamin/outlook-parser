@@ -65,6 +65,45 @@ class OutlookBridge:
         except Exception:
             return default
 
+    def _map_row_to_email_dict(self, row):
+        """Map a data row (from Table or GetProperties) to an email dictionary."""
+        try:
+            # Map row values to our dictionary structure
+            # Order must match PR_* constant list used in GetProperties or Table.Columns
+            entry_id_raw = row[0]
+            if isinstance(entry_id_raw, (bytes, bytearray, memoryview)):
+                entry_id = bytes(entry_id_raw).hex().upper()
+            else:
+                entry_id = str(entry_id_raw)
+
+            subject = row[1] if row[1] else "(No Subject)"
+            sender_name = row[2] if row[2] else ""
+            sender_smtp = row[3] if row[3] else ""
+
+            received_time = row[4]
+            formatted_time = None
+            if received_time:
+                if hasattr(received_time, "strftime"):
+                    formatted_time = received_time.strftime("%Y-%m-%d %H:%M:%S")
+                else:
+                    formatted_time = str(received_time)
+
+            is_unread = bool(row[5])
+            has_attachments = bool(row[6])
+
+            return {
+                "entry_id": entry_id,
+                "subject": subject,
+                "sender_name": sender_name,
+                "sender": sender_smtp,
+                "received_time": formatted_time,
+                "unread": is_unread,
+                "has_attachments": has_attachments,
+            }
+        except Exception as e:
+            logger.warning(f"Error parsing email data row: {e}")
+            return None
+
     def _get_emails_from_table(self, table, limit):
         """
         Efficiently extract email data from a Table object
@@ -113,42 +152,9 @@ class OutlookBridge:
                 break
 
             for row in rows:
-                try:
-                    # Map row values to our dictionary structure
-                    entry_id_raw = row[0]
-                    if isinstance(entry_id_raw, (bytes, bytearray, memoryview)):
-                        entry_id = bytes(entry_id_raw).hex().upper()
-                    else:
-                        entry_id = str(entry_id_raw)
-
-                    subject = row[1] if row[1] else "(No Subject)"
-                    sender_name = row[2] if row[2] else ""
-                    sender_smtp = row[3] if row[3] else ""
-
-                    received_time = row[4]
-                    formatted_time = None
-                    if received_time:
-                        if hasattr(received_time, "strftime"):
-                            formatted_time = received_time.strftime("%Y-%m-%d %H:%M:%S")
-                        else:
-                            formatted_time = str(received_time)
-
-                    is_unread = bool(row[5])
-                    has_attachments = bool(row[6])
-
-                    email = {
-                        "entry_id": entry_id,
-                        "subject": subject,
-                        "sender_name": sender_name,
-                        "sender": sender_smtp,
-                        "received_time": formatted_time,
-                        "unread": is_unread,
-                        "has_attachments": has_attachments,
-                    }
+                email = self._map_row_to_email_dict(row)
+                if email:
                     emails.append(email)
-                except Exception as e:
-                    logger.warning(f"Error parsing email row from table: {e}")
-                    continue
 
         return emails
 
@@ -594,6 +600,29 @@ class OutlookBridge:
                     break
 
                 try:
+                    # Optimization: Use PropertyAccessor to batch property retrieval
+                    if hasattr(item, "PropertyAccessor"):
+                        try:
+                            # Must match PR_ constant order used in _map_row_to_email_dict
+                            props = [
+                                "http://schemas.microsoft.com/mapi/proptag/0x0FFF0102",  # PR_ENTRYID
+                                "http://schemas.microsoft.com/mapi/proptag/0x0037001E",  # PR_SUBJECT
+                                "http://schemas.microsoft.com/mapi/proptag/0x0042001E",  # PR_SENT_REPRESENTING_NAME
+                                "http://schemas.microsoft.com/mapi/proptag/0x5D01001E",  # PR_SENDER_SMTP_ADDRESS
+                                "http://schemas.microsoft.com/mapi/proptag/0x0E060040",  # PR_MESSAGE_DELIVERY_TIME
+                                "http://schemas.microsoft.com/mapi/proptag/0x0E09000B",  # PR_UNREAD
+                                "http://schemas.microsoft.com/mapi/proptag/0x0E1B000B",  # PR_HASATTACH
+                            ]
+                            row = item.PropertyAccessor.GetProperties(props)
+                            email = self._map_row_to_email_dict(row)
+                            if email:
+                                emails.append(email)
+                                count += 1
+                                continue
+                        except Exception as e:
+                            logger.debug(f"PropertyAccessor fallback failed: {e}")
+
+                    # Fallback to individual property access if PropertyAccessor fails
                     email = {
                         "entry_id": item.EntryID,
                         "subject": item.Subject,
