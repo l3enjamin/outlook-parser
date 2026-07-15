@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -1236,14 +1237,14 @@ class OutlookBridge:
             "[MessageClass] >= 'IPM.Appointment' AND [MessageClass] < 'IPM.Appointment{'"
         )
 
-        # CRITICAL: Enable recurrence expansion BEFORE sorting
-        # Must sort ascending for recurrence to work properly
-        items.IncludeRecurrences = True
-        items.Sort("[Start]")  # Ascending for recurrence
-
         # CRITICAL FIX: Apply Restrict BEFORE iterating to avoid "Calendar Bomb"
         # Without this, recurring meetings without end dates generate infinite items
         if not all_events:
+            # CRITICAL: Enable recurrence expansion BEFORE sorting
+            # Must sort ascending for recurrence to work properly
+            items.IncludeRecurrences = True
+            items.Sort("[Start]")  # Ascending for recurrence
+
             start_date = datetime.now()
             end_date = start_date + timedelta(days=days)
             # Jet SQL format for dates: MM/DD/YYYY HH:MM
@@ -1253,6 +1254,9 @@ class OutlookBridge:
                 f"AND [End] >= '{start_date.strftime('%m/%d/%Y %H:%M')}'"
             )
             items = items.Restrict(filter_str)
+        else:
+            # Still sort non-recurring items for consistency
+            items.Sort("[Start]")
 
         events = []
         for item in items:
