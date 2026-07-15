@@ -83,28 +83,8 @@ def _check_pywin32() -> None:
         sys.exit(1)
 
 
-def _create_parser() -> argparse.ArgumentParser:
-    """
-    Create and configure the argument parser.
-
-    Returns:
-        argparse.ArgumentParser: Configured argument parser with subcommands.
-    """
-    parser = argparse.ArgumentParser(
-        description="Outlook COM Bridge - Email and Calendar Automation",
-        epilog=(
-            "Examples:\n"
-            "  mailtool emails --limit 10\n"
-            "  mailtool calendar --days 7\n"
-            "  mailtool send --to user@example.com --subject 'Hello' --body 'World'\n"
-            "\n"
-            "For WSL2 users, use ./outlook.sh instead of mailtool directly."
-        ),
-    )
-    subparsers = parser.add_subparsers(
-        dest="command", help="Command to run", required=False
-    )
-
+def _add_email_subparsers(subparsers: argparse._SubParsersAction) -> None:
+    """Add email-related subparsers to the argument parser."""
     # Emails command
     email_parser = subparsers.add_parser("emails", help="List emails")
     email_parser.add_argument(
@@ -112,13 +92,6 @@ def _create_parser() -> argparse.ArgumentParser:
     )
     email_parser.add_argument(
         "--folder", default="Inbox", help="Folder name (default: Inbox)"
-    )
-
-    # Calendar command
-    cal_parser = subparsers.add_parser("calendar", help="List calendar events")
-    cal_parser.add_argument("--days", type=int, default=7, help="Days ahead to look")
-    cal_parser.add_argument(
-        "--all", action="store_true", help="Show all events without date filtering"
     )
 
     # Get email command
@@ -214,6 +187,16 @@ def _create_parser() -> argparse.ArgumentParser:
     del_email_parser = subparsers.add_parser("delete-email", help="Delete an email")
     del_email_parser.add_argument("--id", required=True, help="Email entry ID")
 
+
+def _add_calendar_subparsers(subparsers: argparse._SubParsersAction) -> None:
+    """Add calendar-related subparsers to the argument parser."""
+    # Calendar command
+    cal_parser = subparsers.add_parser("calendar", help="List calendar events")
+    cal_parser.add_argument("--days", type=int, default=7, help="Days ahead to look")
+    cal_parser.add_argument(
+        "--all", action="store_true", help="Show all events without date filtering"
+    )
+
     # Create appointment command
     create_appt_parser = subparsers.add_parser(
         "create-appt", help="Create calendar appointment"
@@ -295,22 +278,11 @@ def _create_parser() -> argparse.ArgumentParser:
     edit_appt_parser.add_argument("--location", help="New location")
     edit_appt_parser.add_argument("--body", help="New body/description")
 
+
+def _add_task_subparsers(subparsers: argparse._SubParsersAction) -> None:
+    """Add task-related subparsers to the argument parser."""
     # Tasks command
     subparsers.add_parser("tasks", help="List all tasks")
-
-    # List folders command (new)
-    folders_parser = subparsers.add_parser(
-        "folders", help="List folders for an account or all accounts"
-    )
-    folders_parser.add_argument(
-        "--account", help="Account/display name or email to filter folders for"
-    )
-
-    # Set default account command (new)
-    setacc_parser = subparsers.add_parser(
-        "set-account", help="Set the default account/store to use"
-    )
-    setacc_parser.add_argument("--name", required=True, help="Account name or email")
 
     # Get task command
     get_task_parser = subparsers.add_parser("task", help="Get task details")
@@ -355,6 +327,23 @@ def _create_parser() -> argparse.ArgumentParser:
     del_task_parser = subparsers.add_parser("delete-task", help="Delete a task")
     del_task_parser.add_argument("--id", required=True, help="Task entry ID")
 
+
+def _add_misc_subparsers(subparsers: argparse._SubParsersAction) -> None:
+    """Add miscellaneous subparsers to the argument parser."""
+    # List folders command (new)
+    folders_parser = subparsers.add_parser(
+        "folders", help="List folders for an account or all accounts"
+    )
+    folders_parser.add_argument(
+        "--account", help="Account/display name or email to filter folders for"
+    )
+
+    # Set default account command (new)
+    setacc_parser = subparsers.add_parser(
+        "set-account", help="Set the default account/store to use"
+    )
+    setacc_parser.add_argument("--name", required=True, help="Account name or email")
+
     # MCP server command
     mcp_parser = subparsers.add_parser("mcp", help="Start the MCP server")
     mcp_parser.add_argument(
@@ -363,6 +352,34 @@ def _create_parser() -> argparse.ArgumentParser:
         dest="account",
         help="Default account name or email address for Outlook operations",
     )
+
+
+def _create_parser() -> argparse.ArgumentParser:
+    """
+    Create and configure the argument parser.
+
+    Returns:
+        argparse.ArgumentParser: Configured argument parser with subcommands.
+    """
+    parser = argparse.ArgumentParser(
+        description="Outlook COM Bridge - Email and Calendar Automation",
+        epilog=(
+            "Examples:\n"
+            "  mailtool emails --limit 10\n"
+            "  mailtool calendar --days 7\n"
+            "  mailtool send --to user@example.com --subject 'Hello' --body 'World'\n"
+            "\n"
+            "For WSL2 users, use ./outlook.sh instead of mailtool directly."
+        ),
+    )
+    subparsers = parser.add_subparsers(
+        dest="command", help="Command to run", required=False
+    )
+
+    _add_email_subparsers(subparsers)
+    _add_calendar_subparsers(subparsers)
+    _add_task_subparsers(subparsers)
+    _add_misc_subparsers(subparsers)
 
     return parser
 

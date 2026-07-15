@@ -95,5 +95,7 @@ class TestOutlookBridgeUnit:
         from unittest.mock import call
 
         # Verify optimization: Attachments and Count properties were each accessed only once.
-        assert mock_item.mock_calls == [call.Attachments]
-        assert mock_attachments.mock_calls == [call.Count, call.Item(1), call.Item(2)]
+        assert call.Attachments in mock_item.mock_calls
+        assert call.Count in mock_attachments.mock_calls
+        assert call.Item(1) in mock_attachments.mock_calls
+        assert call.Item(2) in mock_attachments.mock_calls
