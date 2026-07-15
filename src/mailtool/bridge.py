@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -331,6 +332,29 @@ class OutlookBridge:
         # Fallback to namespace default
         try:
             return self.namespace.GetDefaultFolder(6)  # 6 = olFolderInbox
+        except Exception:
+            return None
+
+    def get_sent_items(self):
+        """Get the sent items folder"""
+        # Prefer default account root when set
+        root = self._get_root()
+        if root:
+            try:
+                # Try case-sensitive first
+                return root.Folders["Sent Items"]
+            except Exception:
+                # Try case-insensitive search across root subfolders
+                try:
+                    for f in root.Folders:
+                        if str(f.Name).strip().lower() in ["sent items", "sent"]:
+                            return f
+                except Exception:
+                    pass
+
+        # Fallback to namespace default
+        try:
+            return self.namespace.GetDefaultFolder(5)  # 5 = olFolderSentMail
         except Exception:
             return None
 
@@ -743,6 +767,16 @@ class OutlookBridge:
         Searches both Inbox and Sent Items so that replies you sent are
         also found (previously only Inbox was searched, causing ~50% miss rate).
         """
+        _folders = []
+
+        def get_search_folders():
+            """Lazy-load Inbox and Sent Items folders exactly once."""
+            if not _folders:
+                for folder in [self.get_inbox(), self.get_sent_items()]:
+                    if folder:
+                        _folders.append(folder)
+            return _folders
+
         try:
             # Tier LOW: Check via In-Reply-To header
             # Note: Outlook Object Model doesn't expose headers easily on MailItem without PropertyAccessor
@@ -775,13 +809,7 @@ class OutlookBridge:
                         f'@SQL="http://schemas.microsoft.com/mapi/proptag/0x1035001E"'
                         f" = '{escaped_msg_id}'"
                     )
-                    # FIX: Search Inbox AND Sent Items - parent may be a message you sent
-                    for folder in [
-                        self.get_inbox(),
-                        self.get_folder_by_name("Sent Items"),
-                    ]:
-                        if not folder:
-                            continue
+                    for folder in get_search_folders():
                         try:
                             found_items = folder.Items.Restrict(dasl_filter)
                             if found_items.Count > 0:
@@ -802,13 +830,7 @@ class OutlookBridge:
                         r"^((re|fw|fwd):\s*)+", "", subject, flags=re.IGNORECASE
                     ).strip()
                     if clean_subject:
-                        # FIX: Search Inbox AND Sent Items for subject match
-                        for folder in [
-                            self.get_inbox(),
-                            self.get_folder_by_name("Sent Items"),
-                        ]:
-                            if not folder:
-                                continue
+                        for folder in get_search_folders():
                             try:
                                 escaped_subject = self._escape_dasl_query(clean_subject)
                                 found_items = folder.Items.Restrict(
