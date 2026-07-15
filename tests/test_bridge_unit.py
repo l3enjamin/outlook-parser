@@ -63,15 +63,20 @@ class TestOutlookBridgeUnit:
     def test_download_attachments_optimized(self, tmp_path):
         """Test download_attachments with the new optimized path handling"""
         import os
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import MagicMock, PropertyMock, patch
 
         bridge = OutlookBridge()
 
         # Mocking the item and attachments
         mock_item = MagicMock()
         mock_attachments = MagicMock()
-        mock_item.Attachments = mock_attachments
-        mock_attachments.Count = 2
+
+        # Use PropertyMock to track access to .Attachments and .Count
+        attachments_prop = PropertyMock(return_value=mock_attachments)
+        type(mock_item).Attachments = attachments_prop
+
+        count_prop = PropertyMock(return_value=2)
+        type(mock_attachments).Count = count_prop
 
         att1 = MagicMock()
         att1.FileName = "test1.txt"
@@ -92,8 +97,6 @@ class TestOutlookBridgeUnit:
         assert os.path.join(download_dir, "test1.txt") in downloaded
         assert os.path.join(download_dir, "test2.txt") in downloaded
 
-        from unittest.mock import call
-
         # Verify optimization: Attachments and Count properties were each accessed only once.
-        assert mock_item.mock_calls == [call.Attachments]
-        assert mock_attachments.mock_calls == [call.Count, call.Item(1), call.Item(2)]
+        attachments_prop.assert_called_once()
+        count_prop.assert_called_once()
