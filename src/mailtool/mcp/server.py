@@ -10,7 +10,7 @@ All tools return structured Pydantic models for type safety and LLM understandin
 
 import argparse
 import logging
-from typing import TYPE_CHECKING
+from contextlib import suppress
 
 from mcp.server import FastMCP
 
@@ -36,9 +36,6 @@ from mailtool.mcp.resources import (
     register_task_resources,
 )
 
-if TYPE_CHECKING:
-    from mailtool.bridge import OutlookBridge
-
 # Configure logging for the MCP server
 # Logs are written to stderr for debugging and monitoring
 logger = logging.getLogger(__name__)
@@ -60,7 +57,7 @@ mcp = FastMCP(
 # without touching FastMCP private internals.
 
 # Module-level bridge instance (set by lifespan, accessed by tools)
-_bridge: "OutlookBridge | None" = None
+_bridge = None
 
 
 # Constants for module tools
@@ -146,11 +143,8 @@ def configure_server_features(
 
     for tool_name in tools_to_remove:
         logger.debug(f"Removing tool: {tool_name}")
-        try:
+        with suppress(KeyError):
             mcp_instance.remove_tool(tool_name)
-        except KeyError:
-            # Tool might already be removed or not registered
-            pass
 
     # Register resources for enabled modules
     if enable_mail:
