@@ -1459,7 +1459,8 @@ class OutlookBridge:
         try:
             import os
 
-            os.makedirs(download_dir, exist_ok=True)
+            abs_download_dir = os.path.abspath(download_dir)
+            os.makedirs(abs_download_dir, exist_ok=True)
 
             for i in range(item.Attachments.Count):
                 attachment = item.Attachments.Item(i + 1)  # COM is 1-indexed
@@ -1474,10 +1475,15 @@ class OutlookBridge:
                     filename = f"attachment_{i + 1}"
 
                 # Construct full path and ensure it's within download_dir
-                abs_download_dir = os.path.abspath(download_dir)
                 filepath = os.path.abspath(os.path.join(abs_download_dir, filename))
 
-                if not filepath.startswith(abs_download_dir):
+                # Use commonpath for more robust path traversal protection
+                try:
+                    is_contained = os.path.commonpath([abs_download_dir, filepath]) == abs_download_dir
+                except (ValueError, OSError):
+                    is_contained = False
+
+                if not is_contained:
                     logger.warning(
                         f"Skipping suspicious attachment filename: {raw_filename}"
                     )
