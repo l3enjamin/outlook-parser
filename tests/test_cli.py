@@ -138,7 +138,14 @@ class TestCLI(unittest.TestCase):
                 calls = mock_stderr.write.call_args_list
                 # Combine all calls to check the full message
                 full_message = "".join(call[0][0] for call in calls)
-                self.assertIn("Error: mailtool requires Windows", full_message)
+                self.assertIn(
+                    "Error: mailtool requires Windows with Microsoft Outlook installed.",
+                    full_message,
+                )
+                self.assertIn("For WSL2/Linux users:", full_message)
+                self.assertIn("./outlook.sh <command>", full_message)
+                self.assertIn("For direct Windows access:", full_message)
+                self.assertIn("uv run --with mailtool", full_message)
 
     def test_check_platform_windows(self):
         """Test _check_platform on Windows OS (should pass)"""
@@ -146,6 +153,26 @@ class TestCLI(unittest.TestCase):
         with patch("sys.platform", "win32"):
             # Should not raise any exception
             _check_platform()
+
+    def test_main_platform_check_fails(self):
+        """Test main() when platform check fails"""
+        with patch("mailtool.cli._check_platform") as mock_check:
+            mock_check.side_effect = SystemExit(1)
+            with self.assertRaises(SystemExit) as cm:
+                main()
+            self.assertEqual(cm.exception.code, 1)
+            mock_check.assert_called_once()
+
+    def test_main_pywin32_check_fails(self):
+        """Test main() when pywin32 check fails"""
+        # _check_platform passes (sys.platform is win32 in setUp)
+        # but _check_pywin32 fails
+        self.mock_check_pywin32.side_effect = SystemExit(1)
+        with patch("sys.argv", ["mailtool", "emails"]):
+            with self.assertRaises(SystemExit) as cm:
+                main()
+            self.assertEqual(cm.exception.code, 1)
+            self.mock_check_pywin32.assert_called_once()
 
     def test_emails_command(self):
         """Test emails command"""
