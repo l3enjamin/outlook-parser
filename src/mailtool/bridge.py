@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -2298,13 +2299,12 @@ class OutlookBridge:
                 # Filter by SMTP address
                 # Note: Exact match on SMTP is preferred
                 filter_query = (
-                    f"@SQL=\"{PR_SENDER_SMTP_ADDRESS}\" LIKE '%{safe_email}%'"
+                    f"@SQL=\"{PR_SENDER_SMTP_ADDRESS}\" = '{safe_email}'"
                 )
 
                 table = mail_folder.GetTable(filter_query)
                 table.Sort("[ReceivedTime]", True)
 
-                # Fetch a bit more than limit to account for loose matches if we use LIKE
                 return self._get_emails_from_table(table, limit)
 
             except Exception:

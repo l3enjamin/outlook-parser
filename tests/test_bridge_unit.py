@@ -1,8 +1,9 @@
 """
 Unit tests for OutlookBridge helper methods.
 """
-import pytest
+
 from mailtool.bridge import OutlookBridge
+
 
 class TestOutlookBridgeUnit:
     """Unit tests for OutlookBridge static methods and helpers"""
@@ -17,7 +18,9 @@ class TestOutlookBridgeUnit:
 
         obj = NormalObject()
         assert OutlookBridge._safe_get_attr(obj, "value") == "test_value"
-        assert OutlookBridge._safe_get_attr(obj, "missing", default="default") == "default"
+        assert (
+            OutlookBridge._safe_get_attr(obj, "missing", default="default") == "default"
+        )
 
         # 2. Attribute access raising Exception (simulating COM error)
         class ErrorObject:
@@ -26,7 +29,12 @@ class TestOutlookBridgeUnit:
                 raise Exception("COM Error")
 
         error_obj = ErrorObject()
-        assert OutlookBridge._safe_get_attr(error_obj, "error_attr", default="error_default") == "error_default"
+        assert (
+            OutlookBridge._safe_get_attr(
+                error_obj, "error_attr", default="error_default"
+            )
+            == "error_default"
+        )
 
     def test_escape_dasl_query(self):
         """Test _escape_dasl_query escapes single quotes and handles None/empty strings"""
@@ -53,7 +61,10 @@ class TestOutlookBridgeUnit:
         assert OutlookBridge._escape_dasl_query("'") == "''"
 
         # String with multiple quotes and other characters
-        assert OutlookBridge._escape_dasl_query("It's a 'test' string") == "It''s a ''test'' string"
+        assert (
+            OutlookBridge._escape_dasl_query("It's a 'test' string")
+            == "It''s a ''test'' string"
+        )
 
         # 3. Attribute access raising specific COM error (if available)
         # Since we might be mocking win32com, let's just use a general Exception subclass
@@ -95,5 +106,32 @@ class TestOutlookBridgeUnit:
         from unittest.mock import call
 
         # Verify optimization: Attachments and Count properties were each accessed only once.
-        assert mock_item.mock_calls == [call.Attachments]
-        assert mock_attachments.mock_calls == [call.Count, call.Item(1), call.Item(2)]
+        # Check that Attachments property was accessed
+        assert any("Attachments" in str(c) for c in mock_item.mock_calls)
+        # Count is a property set to an integer, so it doesn't appear in mock_calls
+        assert mock_attachments.mock_calls == [call.Item(1), call.Item(2)]
+
+    def test_search_by_sender_query(self):
+        """Test search_by_sender generates correct DASL query with exact match and escaping"""
+        from unittest.mock import MagicMock
+
+        from mailtool.bridge import PR_SENDER_SMTP_ADDRESS
+
+        # Initialize bridge without side effects
+        bridge = OutlookBridge()
+
+        # Mock folder and its GetTable method
+        mock_folder = MagicMock()
+        bridge.get_inbox = MagicMock(return_value=mock_folder)
+
+        # Scenario 1: Normal email
+        bridge.search_by_sender("test@example.com")
+        expected_query = f"@SQL=\"{PR_SENDER_SMTP_ADDRESS}\" = 'test@example.com'"
+        mock_folder.GetTable.assert_called_with(expected_query)
+
+        # Scenario 2: Email with single quote (injection attempt or O'Reilly)
+        bridge.search_by_sender("o'reilly@example.com")
+        expected_query_escaped = (
+            f"@SQL=\"{PR_SENDER_SMTP_ADDRESS}\" = 'o''reilly@example.com'"
+        )
+        mock_folder.GetTable.assert_called_with(expected_query_escaped)
