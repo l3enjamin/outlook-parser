@@ -1618,34 +1618,36 @@ class OutlookBridge:
 
         downloaded = []
         try:
-            import os
+            from pathlib import Path, PureWindowsPath
 
-            os.makedirs(download_dir, exist_ok=True)
+            base_dir = Path(download_dir).resolve()
+            base_dir.mkdir(parents=True, exist_ok=True)
 
             for i in range(item.Attachments.Count):
                 attachment = item.Attachments.Item(i + 1)  # COM is 1-indexed
 
                 # Security Fix: Sanitize filename to prevent path traversal
-                # Get just the filename part, handling both / and \ regardless of platform
+                # Use PureWindowsPath to correctly handle Windows paths even on Linux
                 raw_filename = attachment.FileName or f"attachment_{i + 1}"
-                filename = os.path.basename(raw_filename.replace("\\", "/"))
+                filename = PureWindowsPath(raw_filename).name
 
                 # Ensure filename is not empty or special directory markers
                 if not filename or filename in (".", ".."):
                     filename = f"attachment_{i + 1}"
 
-                # Construct full path and ensure it's within download_dir
-                abs_download_dir = os.path.abspath(download_dir)
-                filepath = os.path.abspath(os.path.join(abs_download_dir, filename))
+                # Construct full path and ensure it's within base_dir
+                filepath = (base_dir / filename).resolve()
 
-                if not filepath.startswith(abs_download_dir):
+                # Strictly verify the path is within the download directory
+                # is_relative_to is available in Python 3.9+
+                if not filepath.is_relative_to(base_dir):
                     logger.warning(
                         f"Skipping suspicious attachment filename: {raw_filename}"
                     )
                     continue
 
-                attachment.SaveAsFile(filepath)
-                downloaded.append(filepath)
+                attachment.SaveAsFile(str(filepath))
+                downloaded.append(str(filepath))
             return downloaded
         except Exception as e:
             logger.error(f"Error downloading attachments: {e}")
