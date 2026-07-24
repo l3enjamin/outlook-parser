@@ -24,8 +24,16 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
+
+try:
+    import pywintypes
+
+    COM_EXCEPTIONS = (pywintypes.com_error, AttributeError)
+except ImportError:
+    COM_EXCEPTIONS = (AttributeError,)
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +69,7 @@ class OutlookBridge:
         """
         try:
             return getattr(obj, attr, default)
-        # Catch pywintypes.com_error if available, otherwise fall back to Exception
-        except Exception:
+        except COM_EXCEPTIONS:
             return default
 
     @staticmethod
