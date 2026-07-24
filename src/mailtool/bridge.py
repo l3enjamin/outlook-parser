@@ -22,12 +22,18 @@ Usage:
 
 import contextlib
 import logging
+import re
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
 logger = logging.getLogger(__name__)
+
+# Pre-compiled regular expressions
+RE_SUBJECT_PREFIX = re.compile(r"^((re|fw|fwd):\s*)+", re.IGNORECASE)
+RE_HTML_TAG = re.compile(r"<[a-z][\s\S]*>", re.IGNORECASE)
 
 # MAPI Property Tags
 # Source: https://github.com/microsoft/microsoft-graph-docs/blob/main/api-reference/v1.0/resources/opentypeextension.md (and other MAPI docs)
@@ -331,6 +337,29 @@ class OutlookBridge:
         # Fallback to namespace default
         try:
             return self.namespace.GetDefaultFolder(6)  # 6 = olFolderInbox
+        except Exception:
+            return None
+
+    def get_sent_items(self):
+        """Get the sent items folder"""
+        # Prefer default account root when set
+        root = self._get_root()
+        if root:
+            try:
+                # Try common name first
+                return root.Folders["Sent Items"]
+            except Exception:
+                # Try case-insensitive search across root subfolders
+                try:
+                    for f in root.Folders:
+                        if str(f.Name).strip().lower() == "sent items":
+                            return f
+                except Exception:
+                    pass
+
+        # Fallback to namespace default
+        try:
+            return self.namespace.GetDefaultFolder(5)  # 5 = olFolderSentMail
         except Exception:
             return None
 
@@ -730,10 +759,8 @@ class OutlookBridge:
 
         finally:
             if os.path.exists(temp_path):
-                try:
+                with contextlib.suppress(Exception):
                     os.remove(temp_path)
-                except Exception:
-                    pass
 
     def _check_parent_exists(self, mail_obj=None, item=None, tier="low"):
         """
@@ -778,7 +805,7 @@ class OutlookBridge:
                     # FIX: Search Inbox AND Sent Items - parent may be a message you sent
                     for folder in [
                         self.get_inbox(),
-                        self.get_folder_by_name("Sent Items"),
+                        self.get_sent_items(),
                     ]:
                         if not folder:
                             continue
@@ -796,16 +823,12 @@ class OutlookBridge:
                 )
                 if subject:
                     # Strip RE/FW prefixes
-                    import re
-
-                    clean_subject = re.sub(
-                        r"^((re|fw|fwd):\s*)+", "", subject, flags=re.IGNORECASE
-                    ).strip()
+                    clean_subject = RE_SUBJECT_PREFIX.sub("", subject).strip()
                     if clean_subject:
                         # FIX: Search Inbox AND Sent Items for subject match
                         for folder in [
                             self.get_inbox(),
-                            self.get_folder_by_name("Sent Items"),
+                            self.get_sent_items(),
                         ]:
                             if not folder:
                                 continue
@@ -867,10 +890,8 @@ class OutlookBridge:
                 if isinstance(r, dict):
                     received.append(r)
                 else:
-                    try:
+                    with contextlib.suppress(Exception):
                         received.append(dict(r))
-                    except Exception:
-                        pass
 
         # attachments
         # User said "leave out the attachment for now", so I will return metadata only or empty
@@ -907,12 +928,10 @@ class OutlookBridge:
                 if hasattr(mail, "headers") and mail.headers:
                     in_reply_to = mail.headers.get("In-Reply-To")
                 if not in_reply_to and item:
-                    try:
+                    with contextlib.suppress(Exception):
                         in_reply_to = item.PropertyAccessor.GetProperty(
                             "http://schemas.microsoft.com/mapi/proptag/0x1042001E"
                         )
-                    except Exception:
-                        pass
                 if in_reply_to:
                     should_strip = True
                     parent_found = None  # No lookup performed at this tier
@@ -935,10 +954,8 @@ class OutlookBridge:
 
         # Resolve conversation_id from COM item
         conversation_id = None
-        try:
+        with contextlib.suppress(Exception):
             conversation_id = self._safe_get_attr(item, "ConversationID")
-        except Exception:
-            pass
 
         if should_strip and latest_reply:
             final_body = latest_reply
@@ -950,9 +967,7 @@ class OutlookBridge:
         if strip_html:
             # Check if we need to convert HTML to text
             # If body is empty or looks like HTML, and we have HTML content
-            import re
-
-            is_html = bool(re.search(r"<[a-z][\s\S]*>", final_body, re.IGNORECASE))
+            is_html = bool(RE_HTML_TAG.search(final_body))
             if is_html or (not final_body and text_html):
                 try:
                     from bs4 import BeautifulSoup
@@ -1021,14 +1036,10 @@ class OutlookBridge:
             # For fallback, just putting name in tuple is okay or split string.
             # Or just use empty list if we can't reliably get emails.
             # I'll use the strings.
-            for name in item.To.split(";"):
-                if name.strip():
-                    to_list.append((name.strip(), ""))
+            to_list.extend((name.strip(), "") for name in item.To.split(";") if name.strip())
 
         if hasattr(item, "CC") and item.CC:
-            for name in item.CC.split(";"):
-                if name.strip():
-                    cc_list.append((name.strip(), ""))
+            cc_list.extend((name.strip(), "") for name in item.CC.split(";") if name.strip())
 
         received_time = (
             item.ReceivedTime.strftime("%Y-%m-%d %H:%M:%S")
@@ -1064,12 +1075,10 @@ class OutlookBridge:
                 # Low tier: strip unconditionally when In-Reply-To header is present.
                 # In fallback mode, only PropertyAccessor is available for headers.
                 in_reply_to = None
-                try:
+                with contextlib.suppress(Exception):
                     in_reply_to = item.PropertyAccessor.GetProperty(
                         "http://schemas.microsoft.com/mapi/proptag/0x1042001E"
                     )
-                except Exception:
-                    pass
                 if in_reply_to:
                     should_strip = True
                     parent_found = None  # No lookup performed at this tier
@@ -1107,10 +1116,8 @@ class OutlookBridge:
 
         # Resolve conversation_id from COM item
         conversation_id = None
-        try:
+        with contextlib.suppress(Exception):
             conversation_id = self._safe_get_attr(item, "ConversationID")
-        except Exception:
-            pass
 
         return {
             "entry_id": item.EntryID,
