@@ -380,7 +380,12 @@ uv add <package>               # Add dependency
 
 ## Recent Changes
 
-### Fork v2.3.0 + feature/agent-thread-dedup (Current)
+### Fork v2.3.1 (Security Patch)
+
+1.  **Secure Temporary Files**: Refactored `get_email_parsed` to use `tempfile.TemporaryDirectory` for handling `.msg` files. This ensures guaranteed cleanup of sensitive email data even in error conditions, addressing an insecure temporary file creation vulnerability.
+2.  **Mock Test Robustness**: Updated `tests/test_bridge_unit.py` and bridge logic to use `is None` checks for COM objects, avoiding side-effect `__bool__` calls during unit testing on non-Windows platforms.
+
+### Fork v2.3.0 + feature/agent-thread-dedup
 
 1. **`get_email_thread()`**: New bridge method + `get_email_thread` MCP tool. Uses `GetConversation().GetTable()` for O(N) thread traversal (no folder iteration). Returns `EmailThread` model.
 2. **`tier="low"` dedup fix**: Now strips unconditionally on `In-Reply-To` header presence. No parent lookup at this tier.
