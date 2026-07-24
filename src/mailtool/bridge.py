@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -1623,7 +1624,7 @@ class OutlookBridge:
             List of downloaded file paths
         """
         item = self.get_item_by_id(entry_id)
-        if not item:
+        if item is None:
             return []
 
         # Optimization: Local caching of Attachments collection and Count
@@ -2220,49 +2221,53 @@ class OutlookBridge:
         Returns:
             List of email dictionaries
         """
-        filters = []
-        is_sql = False
+        try:
+            filters = []
+            is_sql = False
 
-        if subject:
-            # Escape single quotes
-            safe_subject = self._escape_dasl_query(subject)
-            filters.append(f"\"urn:schemas:httpmail:subject\" LIKE '%{safe_subject}%'")
-            is_sql = True
+            if subject:
+                # Escape single quotes
+                safe_subject = self._escape_dasl_query(subject)
+                filters.append(f"\"urn:schemas:httpmail:subject\" LIKE '%{safe_subject}%'")
+                is_sql = True
 
-        if body:
-            safe_body = self._escape_dasl_query(body)
-            filters.append(
-                f"\"urn:schemas:httpmail:textdescription\" LIKE '%{safe_body}%'"
-            )
-            is_sql = True
+            if body:
+                safe_body = self._escape_dasl_query(body)
+                filters.append(
+                    f"\"urn:schemas:httpmail:textdescription\" LIKE '%{safe_body}%'"
+                )
+                is_sql = True
 
-        if sender:
-            # Match either name or email
-            safe_sender = self._escape_dasl_query(sender)
-            filters.append(
-                f"(\"urn:schemas:httpmail:fromname\" LIKE '%{safe_sender}%' OR "
-                f"\"urn:schemas:httpmail:fromemail\" LIKE '%{safe_sender}%')"
-            )
-            is_sql = True
+            if sender:
+                # Match either name or email
+                safe_sender = self._escape_dasl_query(sender)
+                filters.append(
+                    f"(\"urn:schemas:httpmail:fromname\" LIKE '%{safe_sender}%' OR "
+                    f"\"urn:schemas:httpmail:fromemail\" LIKE '%{safe_sender}%')"
+                )
+                is_sql = True
 
-        if unread is not None:
-            filters.append(f"[Unread] = {'True' if unread else 'False'}")
+            if unread is not None:
+                filters.append(f"[Unread] = {'True' if unread else 'False'}")
 
-        if has_attachments is not None:
-            filters.append(
-                f"[HasAttachments] = {'True' if has_attachments else 'False'}"
-            )
+            if has_attachments is not None:
+                filters.append(
+                    f"[HasAttachments] = {'True' if has_attachments else 'False'}"
+                )
 
-        query = " AND ".join(filters) if filters else ""
+            query = " AND ".join(filters) if filters else ""
 
-        if not query:
-            # Just list recent emails if no filters provided
-            return self.list_emails(limit=limit, folder=folder)
+            if not query:
+                # Just list recent emails if no filters provided
+                return self.list_emails(limit=limit, folder=folder)
 
-        if is_sql:
-            query = f"@SQL={query}"
+            if is_sql:
+                query = f"@SQL={query}"
 
-        return self._search_emails_raw(query, limit, folder=folder)
+            return self._search_emails_raw(query, limit, folder=folder)
+        except Exception as e:
+            logger.error(f"Error in search_emails: {e}")
+            return []
 
     def search_by_sender(self, sender_email, limit=100, folder="Inbox"):
         """
