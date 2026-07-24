@@ -25,6 +25,7 @@ from mailtool.mcp import server
 from mailtool.mcp.models import (
     AppointmentDetails,
     AppointmentSummary,
+    AppointmentUpdate,
     CreateAppointmentResult,
     CreateTaskResult,
     EmailDetails,
@@ -327,8 +328,9 @@ class TestCalendarWorkflow:
     def test_edit_appointment_workflow(self, set_bridge):
         """Test editing an existing appointment"""
         # Edit appointment location
+        update = AppointmentUpdate(location="Room 305", body="Updated agenda")
         result = server.edit_appointment(
-            entry_id="appt-001", location="Room 305", body="Updated agenda"
+            entry_id="appt-001", update=update
         )
         assert isinstance(result, OperationResult)
         assert result.success is True
