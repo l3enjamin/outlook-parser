@@ -1732,25 +1732,24 @@ class OutlookBridge:
             True if successful
         """
         try:
-            calendar = self.get_calendar()
-            for item in calendar.Items:
-                if item.EntryID == entry_id:
-                    if required_attendees:
-                        item.RequiredAttendees = required_attendees
-                    if optional_attendees:
-                        item.OptionalAttendees = optional_attendees
-                    if subject:
-                        item.Subject = subject
-                    if start:
-                        item.Start = datetime.strptime(start, "%Y-%m-%d %H:%M:%S")
-                    if end:
-                        item.End = datetime.strptime(end, "%Y-%m-%d %H:%M:%S")
-                    if location is not None:
-                        item.Location = location
-                    if body is not None:
-                        item.Body = body
-                    item.Save()
-                    return True
+            item = self.get_item_by_id(entry_id)
+            if item:
+                if required_attendees:
+                    item.RequiredAttendees = required_attendees
+                if optional_attendees:
+                    item.OptionalAttendees = optional_attendees
+                if subject:
+                    item.Subject = subject
+                if start:
+                    item.Start = datetime.strptime(start, "%Y-%m-%d %H:%M:%S")
+                if end:
+                    item.End = datetime.strptime(end, "%Y-%m-%d %H:%M:%S")
+                if location is not None:
+                    item.Location = location
+                if body is not None:
+                    item.Body = body
+                item.Save()
+                return True
             return False
         except Exception as e:
             logger.error(f"Error editing appointment: {e}")
