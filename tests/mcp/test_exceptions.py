@@ -96,6 +96,9 @@ class TestOutlookValidationError:
         assert "Validation failed" in str(error)
         assert "Invalid date format" in str(error)
         assert error.field is None
+        assert error.error_data.code == -32604
+        assert error.error_data.message == "Validation failed: Invalid date format"
+        assert error.error_data.data is None
 
     def test_message_with_field(self) -> None:
         """Test exception with message and field."""
@@ -105,6 +108,11 @@ class TestOutlookValidationError:
         assert "start_date" in error_message
         assert "Invalid date format" in error_message
         assert error.field == "start_date"
+        assert error.error_data.code == -32604
+        assert (
+            error.error_data.message == "Validation failed for 'start_date': Invalid date format"
+        )
+        assert error.error_data.data == {"field": "start_date"}
 
     def test_field_in_message(self) -> None:
         """Test that field is included in the exception message."""
