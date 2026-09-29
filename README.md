@@ -1,4 +1,4 @@
-# Mailtool - Outlook Automation Bridge
+# Outlook Local MCP - AI Agent Bridge for Outlook
 
 A Python library and CLI tool for accessing Outlook email, calendar, and tasks via Windows COM automation. Optimized for use with AI agents via the Model Context Protocol (MCP).
 
