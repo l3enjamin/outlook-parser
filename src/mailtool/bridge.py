@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -604,15 +605,25 @@ class OutlookBridge:
 
             emails = []
             count = 0
+            sender_cache = {}
             for item in items:
                 if count >= limit:
                     break
 
                 try:
+                    # Optimization: Cache resolved addresses to avoid repeated expensive COM calls
+                    raw_address = self._safe_get_attr(item, "SenderEmailAddress")
+                    if raw_address and raw_address in sender_cache:
+                        smtp_address = sender_cache[raw_address]
+                    else:
+                        smtp_address = self.resolve_smtp_address(item)
+                        if raw_address:
+                            sender_cache[raw_address] = smtp_address
+
                     email = {
                         "entry_id": item.EntryID,
                         "subject": item.Subject,
-                        "sender": self.resolve_smtp_address(item),
+                        "sender": smtp_address,
                         "sender_name": item.SenderName,
                         "received_time": item.ReceivedTime.strftime("%Y-%m-%d %H:%M:%S")
                         if item.ReceivedTime
@@ -730,10 +741,8 @@ class OutlookBridge:
 
         finally:
             if os.path.exists(temp_path):
-                try:
+                with contextlib.suppress(Exception):
                     os.remove(temp_path)
-                except Exception:
-                    pass
 
     def _check_parent_exists(self, mail_obj=None, item=None, tier="low"):
         """
@@ -867,10 +876,8 @@ class OutlookBridge:
                 if isinstance(r, dict):
                     received.append(r)
                 else:
-                    try:
+                    with contextlib.suppress(Exception):
                         received.append(dict(r))
-                    except Exception:
-                        pass
 
         # attachments
         # User said "leave out the attachment for now", so I will return metadata only or empty
@@ -907,12 +914,10 @@ class OutlookBridge:
                 if hasattr(mail, "headers") and mail.headers:
                     in_reply_to = mail.headers.get("In-Reply-To")
                 if not in_reply_to and item:
-                    try:
+                    with contextlib.suppress(Exception):
                         in_reply_to = item.PropertyAccessor.GetProperty(
                             "http://schemas.microsoft.com/mapi/proptag/0x1042001E"
                         )
-                    except Exception:
-                        pass
                 if in_reply_to:
                     should_strip = True
                     parent_found = None  # No lookup performed at this tier
@@ -935,10 +940,8 @@ class OutlookBridge:
 
         # Resolve conversation_id from COM item
         conversation_id = None
-        try:
+        with contextlib.suppress(Exception):
             conversation_id = self._safe_get_attr(item, "ConversationID")
-        except Exception:
-            pass
 
         if should_strip and latest_reply:
             final_body = latest_reply
@@ -1064,12 +1067,10 @@ class OutlookBridge:
                 # Low tier: strip unconditionally when In-Reply-To header is present.
                 # In fallback mode, only PropertyAccessor is available for headers.
                 in_reply_to = None
-                try:
+                with contextlib.suppress(Exception):
                     in_reply_to = item.PropertyAccessor.GetProperty(
                         "http://schemas.microsoft.com/mapi/proptag/0x1042001E"
                     )
-                except Exception:
-                    pass
                 if in_reply_to:
                     should_strip = True
                     parent_found = None  # No lookup performed at this tier
@@ -1107,10 +1108,8 @@ class OutlookBridge:
 
         # Resolve conversation_id from COM item
         conversation_id = None
-        try:
+        with contextlib.suppress(Exception):
             conversation_id = self._safe_get_attr(item, "ConversationID")
-        except Exception:
-            pass
 
         return {
             "entry_id": item.EntryID,
@@ -2167,15 +2166,25 @@ class OutlookBridge:
 
             emails = []
             count = 0
+            sender_cache = {}
             for item in items:
                 if count >= limit:
                     break
 
                 try:
+                    # Optimization: Cache resolved addresses to avoid repeated expensive COM calls
+                    raw_address = self._safe_get_attr(item, "SenderEmailAddress")
+                    if raw_address and raw_address in sender_cache:
+                        smtp_address = sender_cache[raw_address]
+                    else:
+                        smtp_address = self.resolve_smtp_address(item)
+                        if raw_address:
+                            sender_cache[raw_address] = smtp_address
+
                     email = {
                         "entry_id": item.EntryID,
                         "subject": item.Subject,
-                        "sender": self.resolve_smtp_address(item),
+                        "sender": smtp_address,
                         "sender_name": item.SenderName,
                         "received_time": item.ReceivedTime.strftime("%Y-%m-%d %H:%M:%S")
                         if item.ReceivedTime
