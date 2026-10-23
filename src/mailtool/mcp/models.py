@@ -186,6 +186,32 @@ class CreateAppointmentResult(BaseModel):
     message: str = Field(description="Human-readable result message")
 
 
+class AppointmentUpdate(BaseModel):
+    """Fields for updating an existing appointment.
+    All fields are optional; only provided fields will be updated.
+    """
+
+    subject: str | None = Field(default=None, description="New subject for the appointment")
+    start: str | None = Field(
+        default=None,
+        description="New start timestamp in 'YYYY-MM-DD HH:MM:SS' format",
+    )
+    end: str | None = Field(
+        default=None,
+        description="New end timestamp in 'YYYY-MM-DD HH:MM:SS' format",
+    )
+    location: str | None = Field(default=None, description="New location")
+    body: str | None = Field(default=None, description="New body/description text")
+    required_attendees: str | None = Field(
+        default=None,
+        description="New semicolon-separated list of required attendees",
+    )
+    optional_attendees: str | None = Field(
+        default=None,
+        description="New semicolon-separated list of optional attendees",
+    )
+
+
 class FreeBusyInfo(BaseModel):
     """Free/busy information for an email address"""
 

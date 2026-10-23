@@ -20,6 +20,7 @@ from mailtool.mcp.lifespan import outlook_lifespan
 from mailtool.mcp.models import (
     AppointmentDetails,
     AppointmentSummary,
+    AppointmentUpdate,
     CreateAppointmentResult,
     CreateTaskResult,
     EmailParsed,
@@ -939,29 +940,17 @@ def create_appointment(
 @mcp.tool()
 def edit_appointment(
     entry_id: str,
-    required_attendees: str | None = None,
-    optional_attendees: str | None = None,
-    subject: str | None = None,
-    start: str | None = None,
-    end: str | None = None,
-    location: str | None = None,
-    body: str | None = None,
+    update: AppointmentUpdate,
 ) -> OperationResult:
     """
     Edit an existing appointment.
 
     Updates an existing appointment's fields using O(1) direct access via EntryID.
-    Only updates fields that are provided (non-None parameters).
+    Only updates fields that are provided in the update object.
 
     Args:
         entry_id: Outlook EntryID of the appointment (O(1) direct access)
-        required_attendees: Semicolon-separated list of required attendees (optional)
-        optional_attendees: Semicolon-separated list of optional attendees (optional)
-        subject: New subject (optional)
-        start: New start timestamp in 'YYYY-MM-DD HH:MM:SS' format (optional)
-        end: New end timestamp in 'YYYY-MM-DD HH:MM:SS' format (optional)
-        location: New location (optional)
-        body: New body/description text (optional)
+        update: Object containing fields to update
 
     Returns:
         OperationResult: Result of the operation with success status and message
@@ -975,13 +964,13 @@ def edit_appointment(
     # Edit appointment via bridge
     result = bridge.edit_appointment(
         entry_id=entry_id,
-        required_attendees=required_attendees,
-        optional_attendees=optional_attendees,
-        subject=subject,
-        start=start,
-        end=end,
-        location=location,
-        body=body,
+        required_attendees=update.required_attendees,
+        optional_attendees=update.optional_attendees,
+        subject=update.subject,
+        start=update.start,
+        end=update.end,
+        location=update.location,
+        body=update.body,
     )
 
     # Convert boolean result to OperationResult

@@ -563,12 +563,23 @@ class TestEditAppointment:
 
     def test_edit_appointment(self, server_with_mock, mock_bridge):
         """Test editing appointment"""
+        from mailtool.mcp.models import AppointmentUpdate
         from mailtool.mcp.server import edit_appointment
 
-        result = edit_appointment("apt-123", subject="Updated Subject")
+        update = AppointmentUpdate(subject="Updated Subject")
+        result = edit_appointment("apt-123", update=update)
 
         assert result.success is True
-        mock_bridge.edit_appointment.assert_called_once()
+        mock_bridge.edit_appointment.assert_called_once_with(
+            entry_id="apt-123",
+            required_attendees=None,
+            optional_attendees=None,
+            subject="Updated Subject",
+            start=None,
+            end=None,
+            location=None,
+            body=None,
+        )
 
 
 class TestRespondToMeeting:
