@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -64,6 +65,85 @@ class OutlookBridge:
         # Catch pywintypes.com_error if available, otherwise fall back to Exception
         except Exception:
             return default
+
+    @staticmethod
+    def _sanitize_filename(filename: str, fallback_index: int = 1) -> str:
+        """
+        Robustly sanitize a filename for both Windows and POSIX systems.
+
+        Args:
+            filename: Raw filename to sanitize
+            fallback_index: Index to use for fallback filename if sanitization results in empty string
+
+        Returns:
+            Sanitized filename string
+        """
+        import os
+        import re
+
+        if not filename:
+            return f"attachment_{fallback_index}"
+
+        # 1. Normalize path separators and get basename
+        # Outlook might use backslashes regardless of client platform
+        filename = os.path.basename(filename.replace("\\", "/"))
+
+        # 2. Handle special directory markers
+        if filename in (".", ".."):
+            return f"attachment_{fallback_index}"
+
+        # 3. Replace invalid characters with underscores
+        # Windows: < > : " / \ | ? * and ASCII 0-31
+        # POSIX: / and NUL
+        # We also replace control characters and other potentially problematic characters
+        invalid_chars = r'[<>:"/\\|?*\x00-\x1f]'
+        filename = re.sub(invalid_chars, "_", filename)
+
+        # 4. Handle Windows reserved names (case-insensitive)
+        # CON, PRN, AUX, NUL, COM1-COM9, LPT1-LPT9
+        reserved_names = {
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "COM1",
+            "COM2",
+            "COM3",
+            "COM4",
+            "COM5",
+            "COM6",
+            "COM7",
+            "COM8",
+            "COM9",
+            "LPT1",
+            "LPT2",
+            "LPT3",
+            "LPT4",
+            "LPT5",
+            "LPT6",
+            "LPT7",
+            "LPT8",
+            "LPT9",
+        }
+        name_part = os.path.splitext(filename)[0].upper()
+        if name_part in reserved_names:
+            filename = f"_{filename}"
+
+        # 5. Ensure the filename is not empty after sanitization
+        if not filename or filename.strip(".") == "":
+            return f"attachment_{fallback_index}"
+
+        # 6. Limit filename length (255 is standard for many filesystems)
+        # If we truncate, we try to preserve the extension
+        if len(filename) > 255:
+            name, ext = os.path.splitext(filename)
+            max_name_len = 255 - len(ext)
+            if max_name_len > 0:
+                filename = name[:max_name_len] + ext
+            else:
+                filename = filename[:255]
+
+        return filename
 
     @staticmethod
     def _escape_dasl_query(value: Any) -> str:
@@ -1642,14 +1722,9 @@ class OutlookBridge:
             for i in range(count):
                 attachment = attachments.Item(i + 1)  # COM is 1-indexed
 
-                # Security Fix: Sanitize filename to prevent path traversal
-                # Get just the filename part, handling both / and \ regardless of platform
+                # Security Fix: Sanitize filename to prevent path traversal and other issues
                 raw_filename = attachment.FileName or f"attachment_{i + 1}"
-                filename = os.path.basename(raw_filename.replace("\\", "/"))
-
-                # Ensure filename is not empty or special directory markers
-                if not filename or filename in (".", ".."):
-                    filename = f"attachment_{i + 1}"
+                filename = self._sanitize_filename(raw_filename, i + 1)
 
                 # Construct full path and ensure it's within download_dir
                 abs_download_dir = os.path.abspath(download_dir)
