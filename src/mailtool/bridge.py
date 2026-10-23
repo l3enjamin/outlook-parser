@@ -24,6 +24,7 @@ import contextlib
 import logging
 import sys
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -1623,7 +1624,7 @@ class OutlookBridge:
             List of downloaded file paths
         """
         item = self.get_item_by_id(entry_id)
-        if not item:
+        if item is None:
             return []
 
         # Optimization: Local caching of Attachments collection and Count
