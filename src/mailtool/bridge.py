@@ -22,8 +22,11 @@ Usage:
 
 import contextlib
 import logging
+import os
 import sys
+import tempfile
 from datetime import datetime, timedelta
+from typing import Any
 
 import win32com.client
 
@@ -683,29 +686,24 @@ class OutlookBridge:
         if remove_quoted and deduplication_tier == "none":
             deduplication_tier = "low"
 
-        import os
-        import tempfile
-
         try:
             import mailparser
         except ImportError:
             logger.warning("mail-parser not installed, falling back to basic parsing")
             item = self.get_item_by_id(entry_id)
-            if not item:
+            if item is None:
                 return None
             return self._fallback_parsed_model(
                 item, deduplication_tier, strip_html=strip_html
             )
 
         item = self.get_item_by_id(entry_id)
-        if not item:
+        if item is None:
             return None
 
-        # Create temp file
-        fd, temp_path = tempfile.mkstemp(suffix=".msg")
-        os.close(fd)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = os.path.join(temp_dir, "email.msg")
 
-        try:
             # Save as MSG
             # olMSG = 3
             try:
@@ -727,13 +725,6 @@ class OutlookBridge:
                 return self._fallback_parsed_model(
                     item, deduplication_tier, strip_html=strip_html
                 )
-
-        finally:
-            if os.path.exists(temp_path):
-                try:
-                    os.remove(temp_path)
-                except Exception:
-                    pass
 
     def _check_parent_exists(self, mail_obj=None, item=None, tier="low"):
         """
@@ -1159,7 +1150,7 @@ class OutlookBridge:
             Returns None if the entry_id is invalid.
         """
         item = self.get_item_by_id(entry_id)
-        if not item:
+        if item is None:
             return None
 
         # Resolve conversation_id from this item (same value on every message in thread)
@@ -1201,7 +1192,7 @@ class OutlookBridge:
             try:
                 row = table.GetNextRow()
                 item_entry_id = row["EntryID"]
-                if not item_entry_id:
+                if item is None_entry_id:
                     continue
                 parsed = self.get_email_parsed(
                     item_entry_id,
@@ -1578,7 +1569,7 @@ class OutlookBridge:
         """
         try:
             item = self.get_item_by_id(entry_id)
-            if not item:
+            if item is None:
                 return False
 
             target_folder = self.get_folder_by_name(folder_name)
@@ -1623,7 +1614,7 @@ class OutlookBridge:
             List of downloaded file paths
         """
         item = self.get_item_by_id(entry_id)
-        if not item:
+        if item is None:
             return []
 
         # Optimization: Local caching of Attachments collection and Count
